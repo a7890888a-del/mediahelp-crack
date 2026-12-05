@@ -1,0 +1,38 @@
+# MediaHelper 破解版 compose：应用 + 网关
+#
+# 网关的作用：把后端因 require_license 而 401 的 5 个只读接口改写成
+# 200 + 空数据，页面不再报错/跳登录。对外只暴露网关的 3300/8091。
+#
+# 用法：
+#   cd mh-crack && sh build.sh          # 生成 mediahelp:crack
+#   docker compose -f docker-compose.crack.yml up -d
+#   浏览器打开 http://<host>:3300
+
+services:
+  app:
+    image: mediahelp:crack
+    container_name: mediahelp
+    restart: always
+    network_mode: bridge
+    expose:
+      - "80"
+      - "8091"
+    environment:
+      - TZ=Asia/Shanghai
+      - LICENSE_CODE=fake
+    volumes:
+      - ./db:/app/backend/db
+      - ./logs:/app/backend/logs
+      - ./strm:/app/backend/strm
+
+  gate:
+    image: nginx:alpine
+    container_name: mediahelp-gate
+    restart: always
+    depends_on:
+      - app
+    ports:
+      - 3300:80
+      - 8091:8091
+    volumes:
+      - ./nginx-gate.conf:/etc/nginx/nginx.conf:ro
