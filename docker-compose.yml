@@ -1,0 +1,37 @@
+# MediaHelper 破解版 —— compose 直接拉取预构建镜像
+#
+#   docker compose up -d
+#   访问 http://<本机IP>:3300   (admin / admin)
+#
+# 镜像由 GitHub Actions 构建推送到 GHCR。
+# 如果拉不到（CI 未完成 / 包为私有），先登录：
+#   echo "<PAT with read:packages>" | docker login ghcr.io -u <username> --password-stdin
+# 或改用方式一：sh install.sh（本地构建）
+
+services:
+  app:
+    image: ghcr.io/a7890888a-del/mediahelp-crack:latest
+    container_name: mediahelp
+    restart: always
+    expose:
+      - "80"
+      - "8091"
+    environment:
+      - TZ=Asia/Shanghai
+      - LICENSE_CODE=fake
+    volumes:
+      - ./db:/app/backend/db
+      - ./logs:/app/backend/logs
+      - ./strm:/app/backend/strm
+
+  gate:
+    image: nginx:alpine
+    container_name: mediahelp-gate
+    restart: always
+    depends_on:
+      - app
+    ports:
+      - 3300:80
+      - 8091:8091
+    volumes:
+      - ./nginx-gate.conf:/etc/nginx/nginx.conf:ro
