@@ -1,0 +1,13 @@
+# 构建产物（不打进仓库）
+main.orig
+main.patched
+dist-js/
+use-license.js
+panel.js
+bootstrap.js
+db/
+logs/
+strm/
+out/
+*.tar.gz
+*.log
