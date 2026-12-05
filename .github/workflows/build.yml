@@ -1,0 +1,69 @@
+name: build
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+env:
+  OFFICIAL: murongyun574/mh-private:latest
+  LOCAL: mediahelp:crack
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      packages: write
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Pull official image and extract payload
+        run: |
+          set -e
+          docker pull "$OFFICIAL"
+          cid=$(docker create "$OFFICIAL")
+          docker cp "$cid:/app/backend/dist_nuitka/main" ./main.orig
+          rm -rf ./dist-js
+          docker cp "$cid:/app/frontend/apps/web-antd/dist/js" ./dist-js
+          docker rm "$cid" >/dev/null
+
+      - name: Patch backend + frontend
+        run: |
+          set -e
+          python3 patch_mh.py ./main.orig ./main.patched
+          python3 patch_frontend.py "$(ls ./dist-js/use-license-*.js | head -1)" ./use-license.js
+          python3 patch_panel.py "$(ls ./dist-js/LicenseStatusPanel-*.js | head -1)" ./panel.js
+          python3 patch_401.py "$(ls ./dist-js/bootstrap-*.js | head -1)" ./bootstrap.js
+
+          JS=$(basename "$(ls ./dist-js/use-license-*.js | head -1)")
+          PANEL=$(basename "$(ls ./dist-js/LicenseStatusPanel-*.js | head -1)")
+          BOOT=$(basename "$(ls ./dist-js/bootstrap-*.js | head -1)")
+          sed -i "s#dist/js/use-license-[A-Za-z0-9_-]*\.js#dist/js/${JS}#g" Dockerfile
+          sed -i "s#dist/js/LicenseStatusPanel-[A-Za-z0-9_-]*\.js#dist/js/${PANEL}#g" Dockerfile
+          sed -i "s#dist/js/bootstrap-[A-Za-z0-9_-]*\.js#dist/js/${BOOT}#g" Dockerfile
+          grep -n "use-license\|LicenseStatusPanel\|bootstrap" Dockerfile
+
+      - name: Build
+        run: docker build -t "$LOCAL" .
+
+      - name: Publish to GHCR
+        run: |
+          set -e
+          REPO="ghcr.io/${GITHUB_REPOSITORY,,}"
+          echo "${{ secrets.GITHUB_TOKEN }}" | docker login ghcr.io -u "${{ github.actor }}" --password-stdin
+          docker tag "$LOCAL" "$REPO:latest"
+          docker tag "$LOCAL" "$REPO:$(date +%Y%m%d)"
+          docker push "$REPO:latest"
+          docker push "$REPO:$(date +%Y%m%d)"
+          echo "pushed $REPO:latest"
+
+      - name: Verify image contents
+        run: |
+          docker run --rm --entrypoint sh mediahelp:crack -c '
+            grep -c "const e={has_license" /app/frontend/apps/web-antd/dist/js/use-license-*.js;
+            grep -c "if(0)return{type:\"unverified\"" /app/frontend/apps/web-antd/dist/js/LicenseStatusPanel-*.js;
+            grep -c "授权验证失败|授权验证异常" /app/frontend/apps/web-antd/dist/js/bootstrap-*.js;
+            head -c 8 /app/backend/dist_nuitka/main | od -An -tx1
+          '
